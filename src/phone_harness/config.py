@@ -49,6 +49,25 @@ VERSION = 1
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
+def _read_env(path):
+    """Decode a .env written by common Windows tools as well as UTF-8.
+
+    PowerShell 5.1's `>` redirection writes UTF-16LE with a BOM. A file
+    that is neither UTF-8 nor BOM-marked UTF-16 is reported and skipped so
+    one bad file cannot stop every CLI command at import."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    try:
+        return data.decode(encoding)
+    except UnicodeDecodeError as e:
+        print(f"phone-harness: ignoring unreadable {path} ({e}); "
+              "save .env as UTF-8 or UTF-16", file=sys.stderr)
+        return None
+
+
 def _load_env_files():
     """KEY=value lines from <repo>/.env and <agent-workspace>/.env into the
     environment, without overriding what is already set. No dependency; a
@@ -59,9 +78,8 @@ def _load_env_files():
     from .workspace import agent_workspace
     workspace = agent_workspace()
     for path in (_REPO_ROOT / ".env", workspace / ".env"):
-        try:
-            text = path.read_text(encoding="utf-8-sig")
-        except OSError:
+        text = _read_env(path)
+        if text is None:
             continue
         for line in text.splitlines():
             line = line.strip()

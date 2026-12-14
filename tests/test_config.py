@@ -10,7 +10,26 @@ SRC = str(Path(__file__).resolve().parents[1] / "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-from phone_harness import config, telemetry  # noqa: E402
+from phone_harness import config, telemetry, workspace  # noqa: E402
+
+
+class EnvFileTests(unittest.TestCase):
+    def test_workspace_dotenv_with_utf16le_bom_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            agent = Path(tmp) / "agent"
+            repo.mkdir()
+            agent.mkdir()
+            (agent / ".env").write_bytes(
+                b"\xff\xfe" + "PHONE_HARNESS_PLATFORM=android\n".encode("utf-16-le"))
+
+            with patch.object(config, "_REPO_ROOT", repo), \
+                    patch.object(workspace, "agent_workspace", return_value=agent), \
+                    patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("PHONE_HARNESS_PLATFORM", None)
+                config._load_env_files()
+
+                self.assertEqual(os.environ["PHONE_HARNESS_PLATFORM"], "android")
 
 
 class ConfigSetBooleanTests(unittest.TestCase):
